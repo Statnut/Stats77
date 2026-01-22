@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hockey Stats – Foundation</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { font-family: system-ui, sans-serif; margin: 0; }
+nav { display: flex; background:#222; }
+nav button {
+  flex:1; padding:12px; border:none; background:none; color:#fff;
+}
+nav button.active { background:#444; }
+.tab { display:none; padding:16px; }
+.tab.active { display:block; }
+.box { border:1px solid #ccc; padding:10px; margin-bottom:12px; }
+input, select, button { margin:4px 0; padding:6px; }
+label { display:block; margin-top:6px; }
+</style>
+</head>
+
+<body>
+
+<nav>
+  <button id="tabBtn-seasons" onclick="showTab('seasons')">Seasons</button>
+  <button id="tabBtn-teams" onclick="showTab('teams')">Teams</button>
+  <button id="tabBtn-rosters" onclick="showTab('rosters')">Rosters</button>
+  <button id="tabBtn-game" onclick="showTab('game')">Game</button>
+</nav>
+
+<div id="seasons" class="tab"></div>
+<div id="teams" class="tab"></div>
+<div id="rosters" class="tab"></div>
+<div id="game" class="tab"></div>
+
+<script>
+/* ========= STORAGE ========= */
+let seasons = JSON.parse(localStorage.getItem("seasons") || "[]");
+let teams   = JSON.parse(localStorage.getItem("teams") || "[]");
+let players = JSON.parse(localStorage.getItem("players") || "[]");
+let activeSeasonId = localStorage.getItem("activeSeasonId") || "";
+let currentGame = JSON.parse(localStorage.getItem("currentGame") || "null");
+
+/* ========= UTIL ========= */
+function uid(){ return "id-"+Date.now()+"-"+Math.floor(Math.random()*100000); }
+function save(){
+  localStorage.setItem("seasons",JSON.stringify(seasons));
+  localStorage.setItem("teams",JSON.stringify(teams));
+  localStorage.setItem("players",JSON.stringify(players));
+  localStorage.setItem("activeSeasonId",activeSeasonId);
+  localStorage.setItem("currentGame",JSON.stringify(currentGame));
+}
+function showTab(id){
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  document.getElementById("tabBtn-"+id).classList.add("active");
+}
+
+/* ========= SEASONS ========= */
+function renderSeasons(){
+  const el=document.getElementById("seasons");
+  el.innerHTML=`
+    <h2>Seasons</h2>
+    <input id="seasonName" placeholder="Season name">
+    <button onclick="addSeason()">Add Season</button>
+    <ul>
+      ${seasons.map(s=>`
+        <li>
+          <strong>${s.name}</strong>
+          ${s.id===activeSeasonId?"(active)":""}
+          <button onclick="setActiveSeason('${s.id}')">Set</button>
+          <button onclick="deleteSeason('${s.id}')">Delete</button>
+        </li>`).join("")}
+    </ul>`;
+}
+function addSeason(){
+  const name=document.getElementById("seasonName").value.trim();
+  if(!name) return;
+  seasons.push({id:uid(),name,teamIds:[]});
+  activeSeasonId=seasons.at(-1).id;
+  save(); renderAll();
+}
+function setActiveSeason(id){
+  activeSeasonId=id;
+  save(); renderAll();
+}
+function deleteSeason(id){
+  seasons=seasons.filter(s=>s.id!==id);
+  if(activeSeasonId===id) activeSeasonId="";
+  currentGame=null;
+  save(); renderAll();
+}
+
+/* ========= TEAMS ========= */
+function renderTeams(){
+  const el=document.getElementById("teams");
+  const season=seasons.find(s=>s.id===activeSeasonId);
+  if(!season){ el.innerHTML="<p>Select an active season</p>"; return; }
+
+  el.innerHTML=`
+    <h2>Teams</h2>
+    <input id="teamName" placeholder="Team name">
+    <button onclick="addTeam()">Add Team</button>
+    <ul>
+      ${teams.filter(t=>season.teamIds.includes(t.id)).map(t=>`
+        <li>
+          ${t.name}
+          <button onclick="deleteTeam('${t.id}')">Delete</button>
+        </li>`).join("")}
+    </ul>`;
+}
+function addTeam(){
+  const name=document.getElementById("teamName").value.trim();
+  if(!name||!activeSeasonId) return;
+  const team={id:uid(),name};
+  teams.push(team);
+  seasons.find(s=>s.id===activeSeasonId).teamIds.push(team.id);
+  save(); renderAll();
+}
+function deleteTeam(id){
+  teams=teams.filter(t=>t.id!==id);
+  seasons.forEach(s=>{
+    s.teamIds=s.teamIds.filter(tid=>tid!==id);
+  });
+  players=players.filter(p=>p.teamId!==id);
+  save(); renderAll();
+}
+
+/* ========= ROSTERS ========= */
+function renderRosters(){
+  const el=document.getElementById("rosters");
+  const season=seasons.find(s=>s.id===activeSeasonId);
+  if(!season){ el.innerHTML="<p>Select an active season</p>"; return; }
+
+  el.innerHTML=`
+    <h2>Rosters</h2>
+    ${season.teamIds.map(tid=>{
+      const team=teams.find(t=>t.id===tid);
+      const roster=players.filter(p=>p.teamId===tid);
+      return `
+        <div class="box">
+          <strong>${team.name}</strong>
+          <div>
+            <input id="pn-${tid}" placeholder="Name">
+            <input id="num-${tid}" placeholder="#" style="width:60px">
+            <select id="pos-${tid}">
+              <option>F</option><option>D</option><option>G</option>
+            </select>
+            <button onclick="addPlayer('${tid}')">Add</button>
+          </div>
+          <ul>
+            ${roster.map(p=>`
+              <li>
+                #${p.number} ${p.name} (${p.position})
+                <button onclick="delPlayer('${p.id}')">x</button>
+              </li>`).join("")}
+          </ul>
+        </div>`;
+    }).join("")}`;
+}
+function addPlayer(teamId){
+  const name=document.getElementById("pn-"+teamId).value.trim();
+  const number=document.getElementById("num-"+teamId).value.trim();
+  const position=document.getElementById("pos-"+teamId).value;
+  if(!name||!number) return;
+  players.push({id:uid(),name,number,position,teamId});
+  save(); renderRosters();
+}
+function delPlayer(id){
+  players=players.filter(p=>p.id!==id);
+  save(); renderRosters();
+}
+
+/* ========= GAME ========= */
+function renderGame(){
+  const el=document.getElementById("game");
+  const season=seasons.find(s=>s.id===activeSeasonId);
+  if(!season){ el.innerHTML="<p>Select an active season</p>"; return; }
+
+  if(!currentGame){
+    const seasonTeams=teams.filter(t=>season.teamIds.includes(t.id));
+    el.innerHTML=`
+      <h2>New Game</h2>
+      <select id="home">${seasonTeams.map(t=>`<option value="${t.id}">${t.name}</option>`).join("")}</select>
+      <select id="away">${seasonTeams.map(t=>`<option value="${t.id}">${t.name}</option>`).join("")}</select>
+      <button onclick="startGame()">Start Game</button>`;
+  } else {
+    el.innerHTML=`
+      <h2>Game In Progress</h2>
+      <p>Period ${currentGame.period}</p>
+      <button onclick="endGame()">End Game</button>`;
+  }
+}
+function startGame(){
+  const h=document.getElementById("home").value;
+  const a=document.getElementById("away").value;
+  if(!h||!a||h===a) return alert("Select two different teams");
+  currentGame={id:uid(),seasonId:activeSeasonId,home:h,away:a,period:1};
+  save(); renderGame();
+}
+function endGame(){
+  currentGame=null;
+  save(); renderGame();
+}
+
+/* ========= INIT ========= */
+function renderAll(){
+  renderSeasons();
+  renderTeams();
+  renderRosters();
+  renderGame();
+}
+renderAll();
+showTab("seasons");
+</script>
+
+</body>
+</html>
